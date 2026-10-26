@@ -114,8 +114,7 @@ Source.prototype.find = function (rel, dir) {
 
 async function readText(entry) {
   var buf = await entry.getBuffer();
-  var s = typeof buf === 'string' ? buf : buf.toString('utf8');
-  if (s === '[object Uint8Array]') s = new TextDecoder('utf-8').decode(buf);
+  var s = typeof buf === 'string' ? buf : new TextDecoder('utf-8').decode(buf);
   return s.replace(/^﻿/, '');
 }
 

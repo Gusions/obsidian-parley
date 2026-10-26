@@ -4,6 +4,12 @@ var VIEW_TYPE = 'parley-view';
 var HOME_TYPE = 'parley-home';
 var DEFAULTS = { me: {}, recent: [], libraries: [], meta: {}, lang: 'auto' };
 var tr = I18N.t, trn = I18N.tn;
+/* Su desktop (Electron) si leggono i percorsi dal disco; su mobile non c'è Node: i file scelti restano in memoria
+   (oggetti File) per la sola sessione e si leggono a pezzi con Blob.slice(). */
+var HAS_DISK = !!fs;
+var MOBILE_FILES = new Map();
+var MPFX = 'mobile:';
+function isMobilePath(p) { return String(p).indexOf(MPFX) === 0; }
 
 /* ---------- utilità ---------- */
 function escHtml(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -37,7 +43,24 @@ async function walkDir(dir, base, out) {
   }
 }
 
+async function openMobileSource(p) {
+  var f = MOBILE_FILES.get(p);
+  if (!f) throw new Error(tr('Su mobile i file vanno riscelti a ogni apertura di Obsidian: scegli di nuovo il file.'));
+  var src = new Reader.Source(f.name);
+  if (/\.zip$/i.test(f.name)) {
+    var zr = await ZipReader.fromBlob(f);
+    zr.entries.forEach(function (e) {
+      if (/\/$/.test(e.name) || /^__MACOSX\//.test(e.name) || /(^|\/)(\._|\.DS_Store)/.test(e.name)) return;
+      src.add(e.name, e.usize, function () { return zr.read(e); });
+    });
+    return { src: src, close: function () { return zr.close(); } };
+  }
+  src.add(f.name, f.size, async function () { return new Uint8Array(await f.arrayBuffer()); });
+  return { src: src, close: function () {} };
+}
+
 async function openSource(p) {
+  if (isMobilePath(p)) return openMobileSource(p);
   var st = await fs.promises.stat(p);
   var src = new Reader.Source(path.basename(p));
   if (st.isDirectory()) {
@@ -137,7 +160,22 @@ function filePathOf(f) {
   } catch (x) { /* ignore */ }
   return f.path || '';
 }
+function pickMobile() {
+  return new Promise(function (resolve) {
+    var inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.zip,.txt,.json,application/zip,text/plain,application/json';
+    inp.addEventListener('change', function () {
+      var f = inp.files && inp.files[0];
+      if (!f) return resolve('');
+      var key = MPFX + f.name + ':' + f.size;
+      MOBILE_FILES.set(key, f);
+      resolve(key);
+    });
+    inp.click();
+  });
+}
 function pickPath(kind) {
+  if (!HAS_DISK) return pickMobile();
   return new Promise(function (resolve) {
     var inp = document.createElement('input');
     inp.type = 'file';
@@ -179,7 +217,7 @@ class ChatView extends obsidian.ItemView {
     var s = this.vstate, self = this;
     this.teardown();
     if (!s.source) { this.status('<div>' + escHtml(tr('Nessuna chat aperta. Sceglila dalla home di Parley.')) + '</div>'); return; }
-    var status = this.status('<div><div class="pl-spin"></div><div class="pl-msg">' + escHtml(tr('Apro {0}…', path.basename(s.source))) + '</div></div>');
+    var status = this.status('<div><div class="pl-spin"></div><div class="pl-msg">' + escHtml(tr('Apro {0}…', isMobilePath(s.source) ? s.source.slice(MPFX.length).replace(/:\d+$/, '') : path.basename(s.source))) + '</div></div>');
     var say = function (m) { var e = status.querySelector('.pl-msg'); if (e) e.textContent = m; };
     try {
       this.opened = await openSource(s.source);
@@ -264,13 +302,17 @@ class HomeView extends obsidian.ItemView {
       var b = el(m, 'button', 'pl-menu-i', label); b.setAttribute('type', 'button');
       b.addEventListener('click', function (e) { e.stopPropagation(); self.closeMenu(); fn(); });
     };
-    item(tr('Apri file zip…'), async function () { var p = await pickPath('file'); if (p) self.plugin.openPath(p, { here: true }); });
+    item(HAS_DISK ? tr('Apri file zip…') : tr('Apri un export…'), async function () { var p = await pickPath('file'); if (p) self.plugin.openPath(p, { here: true }); });
+    if (!HAS_DISK) return finish();
     item(tr('Apri cartella…'), async function () { var p = await pickPath('dir'); if (p) self.plugin.openPath(p, { here: true }); });
     el(m, 'div', 'pl-menu-sep');
     item(tr('Aggiungi cartella di export…'), async function () { var p = await pickPath('dir'); if (p) await self.plugin.addLibrary(p); });
-    var off = function (e) { if (e.type === 'keydown' && e.key !== 'Escape') return; self.closeMenu(); };
-    this.offMenu = off;
-    setTimeout(function () { document.addEventListener('click', off); document.addEventListener('keydown', off); }, 0);
+    finish();
+    function finish() {
+      var off = function (e) { if (e.type === 'keydown' && e.key !== 'Escape') return; self.closeMenu(); };
+      self.offMenu = off;
+      setTimeout(function () { document.addEventListener('click', off); document.addEventListener('keydown', off); }, 0);
+    }
   }
   closeMenu() {
     if (this.menu && this.menu.parentNode) this.menu.parentNode.removeChild(this.menu);
@@ -279,7 +321,7 @@ class HomeView extends obsidian.ItemView {
   }
 
   async rescanAll(force) {
-    var libs = this.plugin.data.libraries || [], self = this;
+    var libs = HAS_DISK ? (this.plugin.data.libraries || []) : [], self = this;
     await Promise.all(libs.map(function (lib) {
       if (!force && self.scans[lib]) return null;
       return self.rescan(lib, true);
@@ -343,7 +385,7 @@ class HomeView extends obsidian.ItemView {
     host.innerHTML = '';
     var shown = 0;
 
-    var recents = (plugin.data.recent || []).map(function (r) { return { source: r.source, kind: /\.zip$/i.test(r.source) ? 'zip' : /\.(txt|json)$/i.test(r.source) ? 'file' : 'dir', ts: r.ts || 0 }; })
+    var recents = (plugin.data.recent || []).filter(function (r) { return isMobilePath(r.source) ? MOBILE_FILES.has(r.source) : HAS_DISK; }).map(function (r) { return { source: r.source, kind: /\.zip$/i.test(r.source) ? 'zip' : /\.(txt|json)$/i.test(r.source) ? 'file' : 'dir', ts: r.ts || 0 }; })
       .filter(function (it) { return self.matches(it); });
     if (recents.length) {
       var s1 = el(host, 'section'), h1 = el(s1, 'div', 'pl-sec-h'); el(h1, 'h2', null, tr('Aperte di recente'));
@@ -352,7 +394,7 @@ class HomeView extends obsidian.ItemView {
       shown += recents.length;
     }
 
-    var libs = plugin.data.libraries || [];
+    var libs = HAS_DISK ? (plugin.data.libraries || []) : [];
     libs.forEach(function (lib) {
       var sc = self.scans[lib], items = sc ? sc.items.filter(function (it) { return self.matches(it); }) : [];
       var f = lowerNorm(self.filter.trim());
@@ -375,9 +417,12 @@ class HomeView extends obsidian.ItemView {
     if (!shown && !self.filter.trim() && !libs.length) {
       var e = el(host, 'div', 'pl-empty pl-welcome');
       el(e, 'b', null, tr('Nessuna chat ancora'));
-      el(e, 'p', null, tr('Scegli la cartella con i tuoi export di WhatsApp e Telegram. Le chat compariranno qui; i file restano dove sono e non viene copiato nulla.'));
-      var wb = el(e, 'button', 'pl-textbtn', tr('Aggiungi cartella di export…')); wb.setAttribute('type', 'button');
-      wb.addEventListener('click', async function () { var p = await pickPath('dir'); if (p) await plugin.addLibrary(p); });
+      el(e, 'p', null, HAS_DISK ? tr('Scegli la cartella con i tuoi export di WhatsApp e Telegram. Le chat compariranno qui; i file restano dove sono e non viene copiato nulla.') : tr('Scegli lo zip (o il file .txt) dell\'export di WhatsApp o Telegram. Resta dove sta: non viene copiato nel vault.'));
+      var wb = el(e, 'button', 'pl-textbtn', HAS_DISK ? tr('Aggiungi cartella di export…') : tr('Apri un export…')); wb.setAttribute('type', 'button');
+      wb.addEventListener('click', async function () {
+        if (!HAS_DISK) { var q = await pickPath('file'); if (q) plugin.openPath(q, { here: true }); return; }
+        var p = await pickPath('dir'); if (p) await plugin.addLibrary(p);
+      });
     } else if (!shown && self.filter.trim()) {
       el(host, 'div', 'pl-empty', tr('Nessun risultato per «{0}».', self.filter.trim()));
     }
@@ -492,14 +537,15 @@ class ParleyPlugin extends obsidian.Plugin {
   }
   async openPath(p, opts) {
     var pst;
-    try { pst = await fs.promises.stat(p); } catch (e) { new obsidian.Notice(tr('Percorso non trovato: {0}', p)); return; }
+    if (isMobilePath(p)) pst = { isDirectory: function () { return false; } };
+    else try { pst = await fs.promises.stat(p); } catch (e) { new obsidian.Notice(tr('Percorso non trovato: {0}', p)); return; }
     if (pst.isDirectory() && await isChatContainer(p)) {
       /* cartella con tante chat dentro: la tratto come libreria (una card per chat) invece di fonderle in una sola */
       await this.addLibrary(p);
       await this.activateHome(opts && opts.here ? opts.fromLeaf || null : null);
       return;
     }
-    var name = stripExt(path.basename(p));
+    var name = stripExt(isMobilePath(p) ? MOBILE_FILES.get(p).name : path.basename(p));
     this.data.recent = [{ source: p, name: name, ts: Date.now() }].concat((this.data.recent || []).filter(function (r) { return r.source !== p; })).slice(0, 8);
     await this.savePlugin();
     this.refreshHomes();

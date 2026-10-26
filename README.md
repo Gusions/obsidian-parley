@@ -41,7 +41,7 @@ How to export: WhatsApp, open a chat, More, Export chat, Include media. Telegram
 
 ## Install
 
-Parley is desktop only (Obsidian 1.0 or newer).
+Parley works on desktop (Obsidian 1.0 or newer) with folders, libraries and zips read straight from disk. **Mobile is experimental** (0.6.0+): use "Open an export…" to pick a zip or .txt; folders and saved libraries are desktop only, and you pick the file again after each restart.
 
 **Manual**
 1. Download `parley-<version>.zip` from the latest release.

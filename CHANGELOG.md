@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+- Experimental mobile support (iOS and Android): pick an export zip (or a .txt/.json) and read it in the same reader. The zip is read in slices straight from the file you picked, nothing is copied into the vault.
+- On mobile there are no folders or saved libraries, and files must be picked again after Obsidian restarts. Needs a device with `DecompressionStream` (iOS 16.4+, recent Android WebView).
+- Narrow-screen and touch layout tweaks. Desktop behaviour is unchanged.
+- `isDesktopOnly` is now `false`.
+
 ## 0.5.0
 - Translatable interface: English and Italian, following Obsidian's language by default, with a Language setting to force one. New languages are a single table in `src/i18n.js`.
 - Microcopy pass: clearer labels, tooltips, empty states and error messages (e.g. "Who are you in this chat?", "Back to chats", "Not opened yet").

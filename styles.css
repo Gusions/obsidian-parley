@@ -264,3 +264,17 @@ body.theme-dark .pl .pl-tabs button.on { background: color-mix(in srgb, var(--te
 .pl .pl-grid-anim .pl-th img { object-fit: contain; padding: 6px; }
 
 .pl .pl-ib[data-a="home"] svg { width: 22px; height: 22px; stroke-width: 2; }
+
+/* ---------- mobile / schermi stretti ---------- */
+@media (max-width: 600px) {
+  .pl .pl-rows { padding: 0 10px; }
+  .pl .bubble { max-width: 86%; }
+  .pl .pl-msgs { padding: 56px 0 40px; }
+  .pl .m.vid { width: 100%; }
+  .pl-home .pl-bar { margin: 0 -14px; padding: 18px 14px 8px; }
+  .pl .pl-sel { max-width: 130px; }
+}
+@media (hover: none) {
+  .pl button, .pl .pl-menu-i { min-height: 40px; }
+  .pl .pl-lbm img, .pl .pl-lbm video { max-height: calc(100vh - 120px); }
+}
