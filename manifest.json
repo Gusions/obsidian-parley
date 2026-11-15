@@ -1,7 +1,7 @@
 {
   "id": "parley",
   "name": "Parley",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "minAppVersion": "1.0.0",
   "description": "Reread your exported WhatsApp and Telegram chats (zip or folder) in an elegant reader, with media, search and jump to date. Reads from disk, never copies anything into your vault.",
   "author": "@gusions",

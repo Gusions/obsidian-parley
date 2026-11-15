@@ -92,7 +92,7 @@ Module._load = function (req, ...rest) { return req === 'obsidian' ? obsidianStu
   };
   const plugin = new PluginClass(app);
   await plugin.onload();
-  assert.deepStrictEqual(Object.keys(plugin.cmds), ['open-home'], 'un solo comando');
+  assert.deepStrictEqual(Object.keys(plugin.cmds), ['open-home', 'import-chat'], 'comandi');
   assert.ok(plugin.views['parley-view'] && plugin.views['parley-home'], 'viste registrate');
   console.log('✓ plugin caricato: comando «Apri Parley» + lettore + home');
 
@@ -297,7 +297,22 @@ Module._load = function (req, ...rest) { return req === 'obsidian' ? obsidianStu
   console.log('✓ home: recenti, librerie (scansione, filtro, rimozione), card → lettore, pulsante home');
 
   assert.strictEqual(app.vault.lastCreate, undefined, 'il plugin non crea file nel vault');
-  console.log('✓ nessuna nota o file creati nel vault');
+  console.log('✓ nessuna nota o file creati nel vault (finché non importi)');
+
+  // ---- «Importa nel vault»: crea cartella + indice + mese; una seconda volta rifiuta ----
+  const made = [], folders = new Set();
+  app.vault.getAbstractFileByPath = (p) => (folders.has(p) || made.find((m) => m.p === p) ? {} : null);
+  app.vault.createFolder = async (p) => { folders.add(p); };
+  app.vault.create = async (p, body) => { made.push({ p, body }); return {}; };
+  const ch = { platform: 'whatsapp', name: 'Anna', dir: '', participants: ['Anna', 'Marco'], me: 'Marco', first: 1678180000000, last: 1678190000000,
+    messages: [{ id: 0, ts: 1678180000000, from: 'Anna', text: 'Ciao', plain: 'Ciao', media: [] }] };
+  await plugin.importChat(ch, zipPath);
+  assert.deepStrictEqual(made.map((m) => m.p), ['Chats/Anna/Anna.md', 'Chats/Anna/Anna 2023-03.md'], 'note create nella cartella di importazione');
+  assert.ok(/media_root: ".*"/.test(made[0].body) && /\*\*Anna\*\*: Ciao/.test(made[1].body));
+  const nBefore = made.length; await plugin.importChat(ch, zipPath);
+  assert.strictEqual(made.length, nBefore, 'seconda importazione rifiutata');
+  assert.ok(/già nel vault/.test(notices[notices.length - 1]), 'avviso: ' + notices[notices.length - 1]);
+  console.log('✓ importa nel vault: indice + mese, niente sovrascritture');
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('\nPlugin OK');

@@ -3,7 +3,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const I18N = require('../src/i18n.js');
-const src = ['reader.js', 'main.js', 'parsers.js'].map((f) => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8')).join('\n');
+const src = ['reader.js', 'main.js', 'parsers.js', 'exporter.js'].map((f) => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8')).join('\n');
 const lit = "((?:'(?:[^'\\\\]|\\\\.)*'|\"(?:[^\"\\\\]|\\\\.)*\"))";
 const unq = (q) => Function('return ' + q)();
 const used = new Set();

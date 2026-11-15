@@ -19,6 +19,7 @@ var I18N = ${mod(r('src/i18n.js'))};
 var P = ${mod(r('src/parsers.js'))};
 var ZipReader = ${mod(r('src/zipreader.js'))};
 var Reader = ${mod(r('src/reader.js'))};
+var Exporter = ${mod(r('src/exporter.js'))};
 ${r('src/main.js')}
 module.exports = ParleyPlugin;
 `;

@@ -589,7 +589,8 @@ function createReader(root, opts) {
     var h = '<div class="pl-lbl">' + esc(tr('Chi sei?')) + '</div>';
     c.participants.slice(0, 12).forEach(function (p) { h += '<button data-me="' + esc(p) + '"' + (c.me === p ? ' class="on"' : '') + '>' + esc(p) + '</button>'; });
     h += '<button data-me=""' + (!c.me ? ' class="on"' : '') + '>' + esc(tr('Nessuno (tutti a sinistra)')) + '</button><div class="pl-sep"></div>' +
-      '<button data-act="info">' + esc(tr('Informazioni sulla chat')) + '</button><button data-act="media">' + esc(tr('Media, documenti e link')) + '</button>';
+      '<button data-act="info">' + esc(tr('Informazioni sulla chat')) + '</button><button data-act="media">' + esc(tr('Media, documenti e link')) + '</button>' +
+      (opts.onImport ? '<button data-act="import">' + esc(tr('Importa nel vault…')) + '</button>' : '');
     el.pop.innerHTML = h; el.pop.hidden = false;
   }
   function modal(title, bodyHTML) {
@@ -725,6 +726,7 @@ function createReader(root, opts) {
     if (b.dataset.me !== undefined) { setMe(b.dataset.me); closePop(); return; }
     var a = b.dataset.act; closePop();
     if (a === 'info') openInfo(); else if (a === 'media') openGallery('media');
+    else if (a === 'import' && opts.onImport && st.cur) opts.onImport(st.cur);
   });
   on(el.hint, 'click', function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
@@ -815,7 +817,8 @@ function createReader(root, opts) {
       if (io) io.disconnect();
       chats.forEach(function (c) { c.src.entries.forEach(function (e) { if (e.url) { try { URL.revokeObjectURL(e.url); } catch (x) { /* ignore */ } e.url = null; } }); });
     },
-    focus: function () { root.focus(); }
+    focus: function () { root.focus(); },
+    current: function () { return st.cur; }
   };
 }
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+- **Import into vault** (files over app): from the reader's ⋯ menu or the command "Import open chat into vault", a chat becomes plain Markdown notes: an index note plus one note per month, one list item per message. Searchable, linkable, readable without the plugin.
+- Text only: attachments stay in the original export and appear as a reference (file name). The index note keeps `media_root`, so media can be re-linked from a single field.
+- The destination folder is a setting (default `Chats`). A chat already imported is never overwritten.
+
 ## 0.6.0
 - Experimental mobile support (iOS and Android): pick an export zip (or a .txt/.json) and read it in the same reader. The zip is read in slices straight from the file you picked, nothing is copied into the vault.
 - On mobile there are no folders or saved libraries, and files must be picked again after Obsidian restarts. Needs a device with `DecompressionStream` (iOS 16.4+, recent Android WebView).

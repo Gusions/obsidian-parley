@@ -2,7 +2,7 @@
    Legge zip o cartelle esportati da WhatsApp/Telegram direttamente dal disco: nel vault non viene creato né copiato nulla. */
 var VIEW_TYPE = 'parley-view';
 var HOME_TYPE = 'parley-home';
-var DEFAULTS = { me: {}, recent: [], libraries: [], meta: {}, lang: 'auto' };
+var DEFAULTS = { me: {}, recent: [], libraries: [], meta: {}, lang: 'auto', importFolder: 'Chats' };
 var tr = I18N.t, trn = I18N.tn;
 /* Su desktop (Electron) si leggono i percorsi dal disco; su mobile non c'è Node: i file scelti restano in memoria
    (oggetti File) per la sola sessione e si leggono a pezzi con Blob.slice(). */
@@ -238,7 +238,8 @@ class ChatView extends obsidian.ItemView {
       this.contentEl.empty();
       this.reader = Reader.createReader(this.contentEl, {
         chats: chats, store: this.plugin.meStore(),
-        onHome: function () { self.plugin.activateHome(self.leaf); }
+        onHome: function () { self.plugin.activateHome(self.leaf); },
+        onImport: function (chat) { self.plugin.importChat(chat, s.source); }
       });
       this.leaf.updateHeader && this.leaf.updateHeader();
     } catch (err) {
@@ -436,6 +437,9 @@ class ParleySettings extends SettingsBase {
   display() {
     var self = this, c = this.containerEl;
     c.empty();
+    new obsidian.Setting(c).setName(tr('Cartella di importazione')).setDesc(tr('Dove «Importa nel vault» crea le note delle chat (solo testo: i media restano nell\'export).')).addText(function (t) {
+      t.setPlaceholder('Chats').setValue(self.plugin.data.importFolder || 'Chats').onChange(async function (v) { self.plugin.data.importFolder = v.trim().replace(/^\/+|\/+$/g, '') || 'Chats'; await self.plugin.savePlugin(); });
+    });
     new obsidian.Setting(c).setName(tr('Lingua')).setDesc(tr('Lingua dell\'interfaccia di Parley.')).addDropdown(function (d) {
       d.addOption('auto', tr('Automatica (segue Obsidian)')).addOption('it', 'Italiano').addOption('en', 'English')
         .setValue(self.plugin.data.lang || 'auto')
@@ -460,6 +464,32 @@ class ParleyPlugin extends obsidian.Plugin {
     if (obsidian.PluginSettingTab && obsidian.Setting) this.addSettingTab(new ParleySettings(this.app, this));
     this.addRibbonIcon('messages-square', tr('Apri Parley'), function () { self.activateHome(); });
     this.addCommand({ id: 'open-home', name: tr('Apri Parley'), callback: function () { self.activateHome(); } });
+    this.addCommand({
+      id: 'import-chat', name: tr('Importa la chat aperta nel vault'),
+      checkCallback: function (checking) {
+        var leaf = self.app.workspace.getActiveViewOfType ? self.app.workspace.getActiveViewOfType(ChatView) : null;
+        var chat = leaf && leaf.reader && leaf.reader.current && leaf.reader.current();
+        if (!chat) return false;
+        if (!checking) self.importChat(chat, leaf.vstate.source);
+        return true;
+      }
+    });
+  }
+  /* chat → note Markdown nel vault (solo testo; i media restano nell'export e si ritrovano da media_root) */
+  async importChat(chat, source) {
+    var vault = this.app.vault, root = this.data.importFolder || 'Chats';
+    var mediaRoot = source && !isMobilePath(source) ? source : '';
+    var notes = Exporter.chatToNotes(chat, { mediaRoot: mediaRoot });
+    try {
+      var exists = function (p) { return vault.getAbstractFileByPath ? vault.getAbstractFileByPath(obsidian.normalizePath(p)) : null; };
+      if (exists(root + '/' + notes[0].path)) { new obsidian.Notice(tr('«{0}» è già nel vault. Elimina o rinomina la cartella per reimportarla.', chat.name)); return; }
+      var dirs = [root, root + '/' + Exporter.safeName(chat.name)];
+      for (var i = 0; i < dirs.length; i++) if (!exists(dirs[i])) await vault.createFolder(obsidian.normalizePath(dirs[i]));
+      for (var n = 0; n < notes.length; n++) await vault.create(obsidian.normalizePath(root + '/' + notes[n].path), notes[n].content);
+      new obsidian.Notice(tr('Importata «{0}»: {1} note in {2}', chat.name, notes.length, root + '/' + Exporter.safeName(chat.name)));
+    } catch (e) {
+      new obsidian.Notice(tr('Importazione non riuscita: {0}', e && e.message || String(e)));
+    }
   }
   /* lingua: "auto" segue Obsidian (it → italiano, altre → inglese); si può forzare dalle impostazioni */
   applyLocale() {

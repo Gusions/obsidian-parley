@@ -70,6 +70,10 @@ Click **Refresh** on a library to rescan it, **Remove** to stop showing it (file
 
 Everything happens locally. Parley only reads the paths you choose and keeps a small `data.json` with your recent list and who "me" is per chat. In the spirit of [file over app](https://stephango.com/file-over-app), your chats remain ordinary files you can open with anything.
 
+## Import into vault
+
+Parley reads exports in place and never touches your vault, unless you ask. **Import into vault** (reader menu ⋯, or the command palette) writes the open chat as Markdown: `Chats/<chat>/<chat>.md` (index with front matter) and one note per month. Messages are plain text, so search, links and Dataview work, and the notes stay readable without Parley. Media are not copied (keeps the vault light): they stay in the export and are listed by file name; `media_root` in the index note points back to them. Change the folder in settings.
+
 ## Language
 
 The interface is available in **English** and **Italian**. By default Parley follows Obsidian's language (Italian if Obsidian is in Italian, English otherwise); you can force one in Settings, Parley, Language.
